@@ -52,7 +52,7 @@
         }
     </style>
 </head>
-<body class="bg-darkBg text-slate-100 min-h-screen font-sans antialiased pb-20">
+<body class="bg-darkBg text-slate-100 min-h-screen font-sans antialiased pb-24">
     <div class="max-w-2xl mx-auto px-2.5 pt-2.5">
         <!-- Header -->
         <header class="sticky top-0 z-20 bg-darkBg/95 backdrop-blur-sm pb-2 pt-0.5 border-b border-slate-800 mb-2">
@@ -76,9 +76,6 @@
                 </div>
             </div>
 
-            <!-- Tag danh mục dạng wrap xuống hàng -->
-            <div id="tabsBar" class="flex flex-wrap items-center gap-1.5 pb-1.5 mb-1.5 border-b border-slate-800/80"></div>
-
             <!-- Thanh tìm kiếm nhanh -->
             <div class="relative">
                 <input id="searchInput" type="text" oninput="renderList()" placeholder="🔍 Tìm tên sản phẩm hoặc link..."
@@ -90,6 +87,13 @@
         <!-- Danh sách sản phẩm dạng 1 cột -->
         <main id="productList" class="grid grid-cols-1 gap-2"></main>
     </div>
+
+    <!-- Thanh tab cố định phía dưới màn hình -->
+    <nav aria-label="Danh mục tab" class="fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 shadow-2xl">
+        <div class="max-w-2xl mx-auto px-2.5 py-2">
+            <div id="tabsBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar"></div>
+        </div>
+    </nav>
 
     <!-- Modal Thêm / Sửa Sản Phẩm -->
     <div id="productModal" class="fixed inset-0 bg-black/80 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 z-50" onclick="closeProductModal()">
@@ -194,13 +198,13 @@
         }
 
         let store = {
-            tabs: ['Chó mèo', 'Điện'],
+            tabs: ['Chó mèo', 'Võ thuật'],
             activeTab: 'Chó mèo',
             products: []
         };
 
         function normalizeStore(parsed) {
-            const fallbackTabs = ['Chó mèo', 'Điện'];
+            const fallbackTabs = ['Chó mèo', 'Võ thuật'];
             if (Array.isArray(parsed)) {
                 const prods = parsed.map(p => ({
                     ...p,
@@ -439,7 +443,7 @@
                 const count = store.products.filter(p => p.tab === t).length;
                 return `
                     <button type="button" onclick="switchTab('${escapeJs(t)}')"
-                        class="px-3 py-1.5 rounded-lg text-xs font-bold leading-none transition flex items-center gap-1 ${
+                        class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold leading-none transition flex items-center gap-1 ${
                             isActive
                                 ? 'bg-blue-600 text-white border border-blue-400 shadow'
                                 : 'bg-slate-800/90 text-slate-200 hover:bg-slate-700 border border-slate-700'
@@ -452,7 +456,7 @@
 
             html += `
                 <button type="button" onclick="openTabModal()"
-                    class="px-3 py-1.5 rounded-lg text-xs font-bold leading-none bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-dashed border-emerald-500/60 transition flex items-center gap-1"
+                    class="shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold leading-none bg-slate-900 hover:bg-slate-800 text-emerald-400 border border-dashed border-emerald-500/60 transition flex items-center gap-1"
                     title="Thêm, sửa hoặc xóa tab">
                     + Tab
                 </button>
