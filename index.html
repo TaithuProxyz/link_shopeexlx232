@@ -31,6 +31,25 @@
     <style>
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .drag-handle {
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            cursor: grab;
+        }
+        .drag-handle:active {
+            cursor: grabbing;
+        }
+        .dragging-card {
+            opacity: 0.55;
+            transform: scale(0.99);
+        }
+        .drag-over-top {
+            box-shadow: 0 -3px 0 0 #38bdf8;
+        }
+        .drag-over-bottom {
+            box-shadow: 0 3px 0 0 #38bdf8;
+        }
     </style>
 </head>
 <body class="bg-darkBg text-slate-100 min-h-screen font-sans antialiased pb-20">
@@ -151,6 +170,7 @@
         const STORAGE_KEY = 'affiliate_links_v3';
         let isInitialLoadDone = false;
         let isSavingLocal = false;
+        let isDraggingProduct = false;
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
@@ -235,6 +255,169 @@
         function isEditingInlineInput() {
             const active = document.activeElement;
             return active && active.classList && active.classList.contains('link-tail-input');
+        }
+
+        function reorderProductsInTab(draggedId, targetId, placeAfter = false) {
+            if (!draggedId || !targetId || String(draggedId) === String(targetId)) return;
+
+            const currentTab = store.activeTab;
+            const tabItems = store.products.filter(p => p.tab === currentTab);
+            const otherItems = store.products.filter(p => p.tab !== currentTab);
+
+            const fromIdx = tabItems.findIndex(p => String(p.id) === String(draggedId));
+            const toIdx = tabItems.findIndex(p => String(p.id) === String(targetId));
+            if (fromIdx === -1 || toIdx === -1) return;
+
+            const [moved] = tabItems.splice(fromIdx, 1);
+            let insertIdx = tabItems.findIndex(p => String(p.id) === String(targetId));
+            if (insertIdx === -1) insertIdx = tabItems.length;
+            if (placeAfter) insertIdx += 1;
+
+            tabItems.splice(insertIdx, 0, moved);
+
+            // Ghép lại vào store.products giữ đúng vị trí từng nhóm tab
+            const rebuilt = [];
+            let tabCursor = 0;
+            for (const p of store.products) {
+                if (p.tab === currentTab) {
+                    rebuilt.push(tabItems[tabCursor++]);
+                } else {
+                    rebuilt.push(p);
+                }
+            }
+            store.products = rebuilt;
+
+            syncCloud({ products: store.products });
+            renderList();
+        }
+
+        function bindDragEvents() {
+            const listEl = document.getElementById('productList');
+            const cards = Array.from(listEl.querySelectorAll('article[data-id]'));
+
+            let draggedId = null;
+            let currentHoverCard = null;
+            let placeAfter = false;
+
+            function clearIndicators() {
+                cards.forEach(c => c.classList.remove('drag-over-top', 'drag-over-bottom', 'dragging-card'));
+                currentHoverCard = null;
+            }
+
+            // Kéo bằng chuột (Desktop)
+            cards.forEach(card => {
+                const handle = card.querySelector('.drag-handle');
+                card.setAttribute('draggable', 'true');
+
+                if (handle) {
+                    handle.addEventListener('mousedown', () => {
+                        card.dataset.allowDrag = '1';
+                    });
+                }
+                card.addEventListener('mouseup', () => {
+                    delete card.dataset.allowDrag;
+                });
+
+                card.addEventListener('dragstart', (e) => {
+                    if (card.dataset.allowDrag !== '1') {
+                        e.preventDefault();
+                        return;
+                    }
+                    isDraggingProduct = true;
+                    draggedId = card.dataset.id;
+                    card.classList.add('dragging-card');
+                    if (e.dataTransfer) {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', draggedId);
+                    }
+                });
+
+                card.addEventListener('dragover', (e) => {
+                    if (!draggedId || card.dataset.id === draggedId) return;
+                    e.preventDefault();
+                    const rect = card.getBoundingClientRect();
+                    placeAfter = (e.clientY - rect.top) > rect.height / 2;
+                    cards.forEach(c => c.classList.remove('drag-over-top', 'drag-over-bottom'));
+                    card.classList.add(placeAfter ? 'drag-over-bottom' : 'drag-over-top');
+                    currentHoverCard = card;
+                });
+
+                card.addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    const targetId = card.dataset.id;
+                    const after = placeAfter;
+                    clearIndicators();
+                    isDraggingProduct = false;
+                    delete card.dataset.allowDrag;
+                    if (draggedId && targetId) {
+                        reorderProductsInTab(draggedId, targetId, after);
+                    }
+                    draggedId = null;
+                });
+
+                card.addEventListener('dragend', () => {
+                    clearIndicators();
+                    isDraggingProduct = false;
+                    delete card.dataset.allowDrag;
+                    draggedId = null;
+                });
+            });
+
+            // Kéo bằng cảm ứng trên tay nắm ⋮⋮ (Mobile / Tablet)
+            cards.forEach(card => {
+                const handle = card.querySelector('.drag-handle');
+                if (!handle) return;
+
+                handle.addEventListener('touchstart', (e) => {
+                    if (e.touches.length !== 1) return;
+                    isDraggingProduct = true;
+                    draggedId = card.dataset.id;
+                    card.classList.add('dragging-card');
+                }, { passive: true });
+
+                handle.addEventListener('touchmove', (e) => {
+                    if (!draggedId || e.touches.length !== 1) return;
+                    e.preventDefault();
+                    const touch = e.touches[0];
+
+                    // Tự cuộn danh sách nếu kéo sát mép trên/dưới
+                    const edge = 70;
+                    if (touch.clientY < edge) {
+                        window.scrollBy(0, -10);
+                    } else if (window.innerHeight - touch.clientY < edge) {
+                        window.scrollBy(0, 10);
+                    }
+
+                    const elUnder = document.elementFromPoint(touch.clientX, touch.clientY);
+                    const targetCard = elUnder ? elUnder.closest('article[data-id]') : null;
+
+                    cards.forEach(c => c.classList.remove('drag-over-top', 'drag-over-bottom'));
+                    if (targetCard && targetCard.dataset.id !== draggedId) {
+                        const rect = targetCard.getBoundingClientRect();
+                        placeAfter = (touch.clientY - rect.top) > rect.height / 2;
+                        targetCard.classList.add(placeAfter ? 'drag-over-bottom' : 'drag-over-top');
+                        currentHoverCard = targetCard;
+                    } else {
+                        currentHoverCard = null;
+                    }
+                }, { passive: false });
+
+                const finishTouch = () => {
+                    if (!draggedId) return;
+                    const targetId = currentHoverCard ? currentHoverCard.dataset.id : null;
+                    const after = placeAfter;
+                    const sourceId = draggedId;
+                    clearIndicators();
+                    draggedId = null;
+                    isDraggingProduct = false;
+                    if (targetId && sourceId !== targetId) {
+                        reorderProductsInTab(sourceId, targetId, after);
+                    }
+                };
+
+                handle.addEventListener('touchend', finishTouch);
+                handle.addEventListener('touchcancel', finishTouch);
+            });
         }
 
         function switchTab(tabName) {
@@ -535,8 +718,9 @@
                 }).join('');
 
                 return `
-                    <article class="bg-slate-900 border-2 ${cardBorderClass} rounded-xl p-2 flex flex-col justify-between shadow-sm transition min-w-0">
+                    <article data-id="${escapeAttr(p.id)}" class="bg-slate-900 border-2 ${cardBorderClass} rounded-xl p-2 flex flex-col justify-between shadow-sm transition min-w-0">
                         <div class="flex items-center justify-between gap-1 mb-1 pb-0.5 border-b border-slate-800/90 leading-none">
+                            <span class="drag-handle text-slate-400 hover:text-sky-300 text-xs font-bold px-1 py-0.5 leading-none shrink-0" title="Giữ và kéo lên/xuống để đổi vị trí">⋮⋮</span>
                             <h2 class="text-xs font-bold text-white leading-none py-0.5 truncate flex-1" title="${escapeAttr(p.name)}">${escapeHtml(p.name)}</h2>
                             <div class="flex items-center gap-1 shrink-0 leading-none">
                                 <button type="button" onclick="addInlineLink('${p.id}')" class="text-emerald-400 hover:text-emerald-300 bg-slate-800/90 hover:bg-slate-700 px-1.5 py-0.5 rounded text-xs font-bold leading-none transition" title="Thêm ô link">+</button>
@@ -551,6 +735,7 @@
                 `;
             }).join('');
 
+            bindDragEvents();
             requestAnimationFrame(scrollAllLinkInputsToEnd);
         }
 
@@ -765,7 +950,7 @@
         }
 
         dbRef.on('value', (snapshot) => {
-            if (isSavingLocal || isEditingInlineInput()) return;
+            if (isSavingLocal || isDraggingProduct || isEditingInlineInput()) return;
 
             const cloudData = snapshot.val();
             setSyncBadge('online', '🟢 Đã đồng bộ Cloud');
