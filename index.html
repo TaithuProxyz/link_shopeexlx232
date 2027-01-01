@@ -501,7 +501,6 @@
 
             if (candidate && recordHistory) {
                 if (historySet.has(candidate) && history.length > 0) {
-                    // Nếu đã cạn toàn bộ kho câu thì chỉ giữ lại câu vừa dùng để bắt đầu vòng mới không trùng liền kề
                     saveHookHistory([candidate]);
                 } else {
                     history.push(candidate);
@@ -1098,6 +1097,7 @@
                 const linksHtml = rawLinks.map((url, lIdx) => {
                     const inputId = `inline-input-${p.id}-${lIdx}`;
                     const copyId = `copy-btn-${p.id}-${lIdx}`;
+                    const copyLinkId = `copy-link-btn-${p.id}-${lIdx}`;
                     const canRemove = rawLinks.length > 1 || url.trim().length > 0;
 
                     return `
@@ -1114,9 +1114,16 @@
                                 onchange="updateInlineLink('${p.id}', ${lIdx}, this.value, this)"
                                 onblur="scrollInputToEnd(this)"
                                 class="link-tail-input flex-1 min-w-0 bg-transparent text-xs font-mono text-slate-200 focus:text-white focus:bg-slate-900 focus:outline-none rounded px-1.5 py-1">
+                            <button id="${copyLinkId}" type="button"
+                                onclick="copyOnlyLink(this, '${inputId}')"
+                                title="Chỉ copy link"
+                                class="shrink-0 bg-sky-600 hover:bg-sky-500 active:scale-95 text-white px-2.5 py-1.5 rounded-md text-xs font-bold transition leading-none shadow">
+                                Link
+                            </button>
                             <button id="${copyId}" type="button"
                                 onclick="copyInlineInput(this, '${inputId}')"
-                                class="shrink-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-6 py-1.5 rounded-md text-xs font-bold transition leading-none shadow">
+                                title="Copy câu mồi + link"
+                                class="shrink-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-3.5 py-1.5 rounded-md text-xs font-bold transition leading-none shadow">
                                 Copy
                             </button>
                             <button type="button"
@@ -1154,6 +1161,40 @@
 
         window.addEventListener('resize', scrollAllLinkInputsToEnd);
 
+        async function writeClipboardText(text) {
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    fallbackCopy(text);
+                }
+            } catch (e) {
+                fallbackCopy(text);
+            }
+        }
+
+        // Chỉ copy link
+        async function copyOnlyLink(btnEl, inputId) {
+            const inputEl = document.getElementById(inputId);
+            const url = inputEl ? inputEl.value.trim() : '';
+            if (!url) return;
+
+            await writeClipboardText(url);
+
+            if (!btnEl) return;
+            const oldText = btnEl.innerText;
+            btnEl.innerText = '✓';
+            btnEl.classList.remove('bg-sky-600', 'hover:bg-sky-500');
+            btnEl.classList.add('bg-blue-700');
+
+            setTimeout(() => {
+                btnEl.innerText = oldText;
+                btnEl.classList.remove('bg-blue-700');
+                btnEl.classList.add('bg-sky-600', 'hover:bg-sky-500');
+            }, 1000);
+        }
+
+        // Copy câu mồi + xuống dòng + link
         async function copyInlineInput(btnEl, inputId) {
             const inputEl = document.getElementById(inputId);
             const url = inputEl ? inputEl.value.trim() : '';
@@ -1162,15 +1203,7 @@
             const hook = getRandomHook(true);
             const textToCopy = hook ? `${hook}\n${url}` : url;
 
-            try {
-                if (navigator.clipboard && navigator.clipboard.writeText) {
-                    await navigator.clipboard.writeText(textToCopy);
-                } else {
-                    fallbackCopy(textToCopy);
-                }
-            } catch (e) {
-                fallbackCopy(textToCopy);
-            }
+            await writeClipboardText(textToCopy);
 
             if (!btnEl) return;
             const oldText = btnEl.innerText;
