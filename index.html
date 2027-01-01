@@ -143,26 +143,56 @@
         </div>
     </div>
 
-    <!-- Modal Quản Lý Kho Câu Mồi -->
+    <!-- Modal Quản Lý Kho Câu Mồi (Tự Ghép 3 Phần + Chống Lặp) -->
     <div id="hooksModal" class="fixed inset-0 bg-black/80 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 z-50" onclick="closeHooksModal()">
-        <div class="bg-slate-900 border-t-2 sm:border-2 border-amber-500/70 rounded-t-2xl sm:rounded-2xl p-3.5 w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl" onclick="event.stopPropagation()">
-            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-800">
+        <div class="bg-slate-900 border-t-2 sm:border-2 border-amber-500/70 rounded-t-2xl sm:rounded-2xl p-3.5 w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-800">
                 <div>
-                    <h2 class="text-sm font-bold text-amber-300">💬 Kho Câu Mồi Khi Copy</h2>
-                    <p class="text-[10px] text-slate-400">Mỗi lần bấm Copy sẽ lấy ngẫu nhiên 1 câu rồi xuống dòng gắn link</p>
+                    <h2 class="text-sm font-bold text-amber-300">💬 Kho Câu Mồi Không Lặp</h2>
+                    <p id="comboStats" class="text-[10px] text-slate-400">Đang tính tổ hợp...</p>
                 </div>
                 <button onclick="closeHooksModal()" class="text-slate-400 hover:text-white text-sm px-1.5 py-0.5">✕</button>
             </div>
 
-            <form onsubmit="addHook(event)" class="flex gap-1.5 mb-2.5">
-                <input id="newHookInput" type="text" required placeholder="VD: Anh chị tham khảo ở đây nha..."
+            <!-- Chọn chế độ lấy câu mồi -->
+            <div class="grid grid-cols-3 gap-1 mb-2.5 bg-darkBg p-1 rounded-lg border border-slate-800">
+                <button type="button" id="modeBtn-mix" onclick="setHookMode('mix')" class="py-1.5 rounded text-[11px] font-bold transition">Tự ghép (3 phần)</button>
+                <button type="button" id="modeBtn-custom" onclick="setHookMode('custom')" class="py-1.5 rounded text-[11px] font-bold transition">Câu tự nhập</button>
+                <button type="button" id="modeBtn-both" onclick="setHookMode('both')" class="py-1.5 rounded text-[11px] font-bold transition">Trộn cả 2</button>
+            </div>
+
+            <!-- Tab chọn danh sách chỉnh sửa -->
+            <div class="flex items-center gap-1 mb-2 overflow-x-auto no-scrollbar">
+                <button type="button" id="partTab-starts" onclick="switchHookTab('starts')" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-bold border transition">1. Mở đầu</button>
+                <button type="button" id="partTab-mids" onclick="switchHookTab('mids')" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-bold border transition">2. Thân câu</button>
+                <button type="button" id="partTab-ends" onclick="switchHookTab('ends')" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-bold border transition">3. Kết thúc</button>
+                <button type="button" id="partTab-hooks" onclick="switchHookTab('hooks')" class="shrink-0 px-2.5 py-1 rounded-md text-[11px] font-bold border transition">Câu nguyên</button>
+            </div>
+
+            <!-- Form thêm mới -->
+            <form onsubmit="addHookItem(event)" class="flex gap-1.5 mb-2">
+                <input id="newHookInput" type="text" required placeholder="Nhập cụm từ mới..."
                     class="flex-1 bg-darkBg border border-slate-700 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none">
                 <button type="submit" class="bg-amber-600 hover:bg-amber-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0">
                     Thêm
                 </button>
             </form>
 
-            <div class="text-[10px] text-slate-400 mb-1.5 font-semibold">Danh sách câu mồi (<span id="hookCount">0</span>):</div>
+            <!-- Xem thử câu ghép -->
+            <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 mb-2">
+                <div class="min-w-0 flex-1">
+                    <div class="text-[9px] uppercase tracking-wider text-slate-500 font-bold">Xem trước câu tiếp theo:</div>
+                    <div id="hookPreviewText" class="text-xs text-emerald-300 truncate">-</div>
+                </div>
+                <button type="button" onclick="refreshHookPreview()" class="shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-200 px-2 py-1 rounded text-[10px] font-bold transition">
+                    🎲 Thử câu khác
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between text-[10px] text-slate-400 mb-1.5 font-semibold">
+                <span>Danh sách hiện có (<span id="hookCount">0</span>)</span>
+                <button type="button" onclick="resetHookHistory()" class="text-rose-400 hover:text-rose-300 underline">Xóa lịch sử chống lặp</button>
+            </div>
             <div id="hooksList" class="flex flex-col gap-1.5 overflow-y-auto flex-1 pr-0.5"></div>
         </div>
     </div>
@@ -199,6 +229,63 @@
         const dbRef = db.ref('affiliate_links_data');
 
         const STORAGE_KEY = 'affiliate_links_v3';
+        const HOOK_HISTORY_KEY = 'affiliate_hook_history_v1';
+        const MAX_HOOK_HISTORY = 500;
+
+        // Bộ 3 phần tự ghép mặc định: 16 x 16 x 12 = 3.072 câu khác nhau, không nhắc đến từ "mua" hay "sản phẩm"
+        const DEFAULT_HOOK_PARTS = {
+            starts: [
+                'Anh chị',
+                'Mọi người',
+                'Anh chị em',
+                'Ai đang cần thì',
+                'Ai đang tìm thì',
+                'Bạn nào cần thì',
+                'Để đây cho mọi người',
+                'Mình để sẵn cho anh chị',
+                'Ghim lại cho mọi người',
+                'Có mấy người hỏi nên mình để đây',
+                'Mình thấy ổn nên chia sẻ lại cho mọi người',
+                'Lưu lại để lúc cần',
+                'Chỗ này khá ưng, mọi người',
+                'Mình hay xem ở chỗ này, anh chị',
+                'Ai chưa tìm được chỗ ổn thì',
+                'Để tạm dưới đây cho mọi người'
+            ],
+            mids: [
+                'tham khảo thử',
+                'xem chi tiết',
+                'ghé qua xem thử',
+                'xem thêm thông tin',
+                'vào xem qua',
+                'mở ra xem thử',
+                'tham khảo thêm',
+                'xem thử chỗ này',
+                'ngó qua thử',
+                'tìm hiểu thêm',
+                'lưu lại dùng dần',
+                'ghim lại xem sau',
+                'xem cho dễ hình dung',
+                'tham khảo chỗ này',
+                'xem qua cho tiện',
+                'dùng thử xem sao'
+            ],
+            ends: [
+                'ở đây nha',
+                'ngay dưới đây nhé',
+                'ở chỗ này nè',
+                'tại đây nha',
+                'để đỡ mất công tìm',
+                'cho tiện nhé',
+                'nha mọi người',
+                'nhé anh chị',
+                'khi nào cần là có ngay',
+                'cho đỡ trôi mất nhé',
+                'khỏi phải tìm nhiều nơi',
+                'mình để gọn ở đây rồi'
+            ]
+        };
+
         const DEFAULT_HOOKS = [
             'Anh chị tham khảo ở đây nha',
             'Thứ mọi người cần ở đây nè',
@@ -211,6 +298,7 @@
         let isInitialLoadDone = false;
         let isSavingLocal = false;
         let isDraggingProduct = false;
+        let activeHookTab = 'starts';
 
         document.addEventListener('visibilitychange', () => {
             if (document.hidden) {
@@ -237,19 +325,48 @@
             tabs: ['Chó mèo', 'Võ thuật'],
             activeTab: 'Chó mèo',
             products: [],
-            hooks: [...DEFAULT_HOOKS]
+            hooks: [...DEFAULT_HOOKS],
+            hookMode: 'mix', // 'mix' | 'custom' | 'both'
+            hookParts: {
+                starts: [...DEFAULT_HOOK_PARTS.starts],
+                mids: [...DEFAULT_HOOK_PARTS.mids],
+                ends: [...DEFAULT_HOOK_PARTS.ends]
+            }
         };
+
+        function cleanArray(arr, fallback) {
+            const raw = Array.isArray(arr)
+                ? arr
+                : (arr && typeof arr === 'object' ? Object.values(arr) : null);
+            if (!raw || raw.length === 0) return [...fallback];
+            const cleaned = raw.map(v => String(v || '').trim()).filter(Boolean);
+            return cleaned.length > 0 ? cleaned : [...fallback];
+        }
 
         function normalizeStore(parsed) {
             const fallbackTabs = ['Chó mèo', 'Võ thuật'];
+            const defaultParts = {
+                starts: [...DEFAULT_HOOK_PARTS.starts],
+                mids: [...DEFAULT_HOOK_PARTS.mids],
+                ends: [...DEFAULT_HOOK_PARTS.ends]
+            };
+
             if (Array.isArray(parsed)) {
                 const prods = parsed.map(p => ({
                     ...p,
                     tab: p.tab || fallbackTabs[0],
                     links: Array.isArray(p.links) ? p.links.map(l => typeof l === 'string' ? l : (l.url || '')) : ['']
                 }));
-                return { tabs: fallbackTabs, activeTab: fallbackTabs[0], products: prods, hooks: [...DEFAULT_HOOKS] };
+                return {
+                    tabs: fallbackTabs,
+                    activeTab: fallbackTabs[0],
+                    products: prods,
+                    hooks: [...DEFAULT_HOOKS],
+                    hookMode: 'mix',
+                    hookParts: defaultParts
+                };
             }
+
             if (parsed && typeof parsed === 'object') {
                 const tabs = Array.isArray(parsed.tabs) && parsed.tabs.length ? parsed.tabs : fallbackTabs;
                 const rawProds = Array.isArray(parsed.products)
@@ -264,15 +381,25 @@
                         : (p.links && typeof p.links === 'object' ? Object.values(p.links).map(l => typeof l === 'string' ? l : (l.url || '')) : [''])
                 }));
                 const activeTab = (parsed.activeTab && tabs.includes(parsed.activeTab)) ? parsed.activeTab : tabs[0];
-                const rawHooks = Array.isArray(parsed.hooks)
-                    ? parsed.hooks
-                    : (parsed.hooks && typeof parsed.hooks === 'object' ? Object.values(parsed.hooks) : null);
-                const hooks = (rawHooks && rawHooks.length)
-                    ? rawHooks.map(h => String(h || '').trim()).filter(Boolean)
-                    : [...DEFAULT_HOOKS];
-                return { tabs, activeTab, products, hooks };
+                const hooks = cleanArray(parsed.hooks, DEFAULT_HOOKS);
+                const rawParts = parsed.hookParts && typeof parsed.hookParts === 'object' ? parsed.hookParts : {};
+                const hookParts = {
+                    starts: cleanArray(rawParts.starts, DEFAULT_HOOK_PARTS.starts),
+                    mids: cleanArray(rawParts.mids, DEFAULT_HOOK_PARTS.mids),
+                    ends: cleanArray(rawParts.ends, DEFAULT_HOOK_PARTS.ends)
+                };
+                const hookMode = ['mix', 'custom', 'both'].includes(parsed.hookMode) ? parsed.hookMode : 'mix';
+                return { tabs, activeTab, products, hooks, hookMode, hookParts };
             }
-            return { tabs: fallbackTabs, activeTab: fallbackTabs[0], products: [], hooks: [...DEFAULT_HOOKS] };
+
+            return {
+                tabs: fallbackTabs,
+                activeTab: fallbackTabs[0],
+                products: [],
+                hooks: [...DEFAULT_HOOKS],
+                hookMode: 'mix',
+                hookParts: defaultParts
+            };
         }
 
         function saveToStorage() {
@@ -290,7 +417,9 @@
                     tabs: store.tabs,
                     activeTab: store.activeTab,
                     products: store.products,
-                    hooks: store.hooks
+                    hooks: store.hooks,
+                    hookMode: store.hookMode,
+                    hookParts: store.hookParts
                 });
 
             req.then(() => setSyncBadge('online', '🟢 Đã đồng bộ Cloud'))
@@ -305,10 +434,173 @@
             return active && active.classList && active.classList.contains('link-tail-input');
         }
 
-        // ===== QUẢN LÝ KHO CÂU MỒI =====
+        // ===== CƠ CHẾ TỰ GHÉP CÂU MỒI & CHỐNG LẶP =====
+        function getHookHistory() {
+            try {
+                const raw = localStorage.getItem(HOOK_HISTORY_KEY);
+                const parsed = raw ? JSON.parse(raw) : [];
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveHookHistory(list) {
+            const trimmed = list.slice(-MAX_HOOK_HISTORY);
+            localStorage.setItem(HOOK_HISTORY_KEY, JSON.stringify(trimmed));
+        }
+
+        function resetHookHistory() {
+            localStorage.removeItem(HOOK_HISTORY_KEY);
+            refreshHookPreview();
+            alert('Đã xóa lịch sử chống lặp câu mồi.');
+        }
+
+        function generateMixedHook() {
+            const s = (store.hookParts && store.hookParts.starts) || [];
+            const m = (store.hookParts && store.hookParts.mids) || [];
+            const e = (store.hookParts && store.hookParts.ends) || [];
+            if (!s.length || !m.length || !e.length) return '';
+
+            const p1 = s[Math.floor(Math.random() * s.length)].trim();
+            const p2 = m[Math.floor(Math.random() * m.length)].trim();
+            const p3 = e[Math.floor(Math.random() * e.length)].trim();
+            return `${p1} ${p2} ${p3}`.replace(/\s+/g, ' ').trim();
+        }
+
+        function pickCustomHook(historySet) {
+            const hooks = (Array.isArray(store.hooks) ? store.hooks : []).map(h => h.trim()).filter(Boolean);
+            if (!hooks.length) return '';
+            const unused = hooks.filter(h => !historySet.has(h));
+            const pool = unused.length ? unused : hooks;
+            return pool[Math.floor(Math.random() * pool.length)];
+        }
+
+        function getRandomHook(recordHistory = true) {
+            const mode = store.hookMode || 'mix';
+            const history = getHookHistory();
+            const historySet = new Set(history);
+            let candidate = '';
+
+            const tryMix = () => {
+                for (let i = 0; i < 40; i++) {
+                    const c = generateMixedHook();
+                    if (c && !historySet.has(c)) return c;
+                }
+                return generateMixedHook();
+            };
+
+            if (mode === 'custom') {
+                candidate = pickCustomHook(historySet);
+            } else if (mode === 'both') {
+                const useMix = Math.random() < 0.7; // 70% tự ghép, 30% câu nguyên
+                candidate = useMix ? (tryMix() || pickCustomHook(historySet)) : (pickCustomHook(historySet) || tryMix());
+            } else {
+                candidate = tryMix() || pickCustomHook(historySet);
+            }
+
+            if (candidate && recordHistory) {
+                if (historySet.has(candidate) && history.length > 0) {
+                    // Nếu đã cạn toàn bộ kho câu thì chỉ giữ lại câu vừa dùng để bắt đầu vòng mới không trùng liền kề
+                    saveHookHistory([candidate]);
+                } else {
+                    history.push(candidate);
+                    saveHookHistory(history);
+                }
+            }
+            return candidate;
+        }
+
+        function getCurrentHookArray() {
+            if (activeHookTab === 'hooks') {
+                if (!Array.isArray(store.hooks)) store.hooks = [];
+                return store.hooks;
+            }
+            if (!store.hookParts) {
+                store.hookParts = {
+                    starts: [...DEFAULT_HOOK_PARTS.starts],
+                    mids: [...DEFAULT_HOOK_PARTS.mids],
+                    ends: [...DEFAULT_HOOK_PARTS.ends]
+                };
+            }
+            if (!Array.isArray(store.hookParts[activeHookTab])) {
+                store.hookParts[activeHookTab] = [];
+            }
+            return store.hookParts[activeHookTab];
+        }
+
+        function updateHookModeUI() {
+            const mode = store.hookMode || 'mix';
+            ['mix', 'custom', 'both'].forEach(m => {
+                const btn = document.getElementById(`modeBtn-${m}`);
+                if (!btn) return;
+                if (mode === m) {
+                    btn.className = 'py-1.5 rounded text-[11px] font-bold bg-amber-600 text-white shadow transition';
+                } else {
+                    btn.className = 'py-1.5 rounded text-[11px] font-bold text-slate-400 hover:text-white transition';
+                }
+            });
+
+            const s = (store.hookParts && store.hookParts.starts ? store.hookParts.starts.length : 0);
+            const m = (store.hookParts && store.hookParts.mids ? store.hookParts.mids.length : 0);
+            const e = (store.hookParts && store.hookParts.ends ? store.hookParts.ends.length : 0);
+            const totalMix = s * m * e;
+            const totalCustom = Array.isArray(store.hooks) ? store.hooks.length : 0;
+            const statsEl = document.getElementById('comboStats');
+            if (statsEl) {
+                statsEl.innerText = `Tự ghép: ${totalMix.toLocaleString('vi-VN')} câu (${s}×${m}×${e}) • Câu nguyên: ${totalCustom} câu`;
+            }
+        }
+
+        function setHookMode(mode) {
+            store.hookMode = mode;
+            syncCloud({ hookMode: mode });
+            updateHookModeUI();
+            refreshHookPreview();
+        }
+
+        function switchHookTab(tab) {
+            activeHookTab = tab;
+            const labels = {
+                starts: '1. Mở đầu',
+                mids: '2. Thân câu',
+                ends: '3. Kết thúc',
+                hooks: 'Câu nguyên'
+            };
+            const placeholders = {
+                starts: 'VD: Anh chị, Mọi người, Ai đang cần thì...',
+                mids: 'VD: tham khảo thử, xem chi tiết...',
+                ends: 'VD: ở đây nha, cho tiện nhé...',
+                hooks: 'VD: Anh chị tham khảo ở đây nha...'
+            };
+
+            Object.keys(labels).forEach(k => {
+                const btn = document.getElementById(`partTab-${k}`);
+                if (!btn) return;
+                if (k === tab) {
+                    btn.className = 'shrink-0 px-2.5 py-1 rounded-md text-[11px] font-bold border bg-blue-600 text-white border-blue-400 transition';
+                } else {
+                    btn.className = 'shrink-0 px-2.5 py-1 rounded-md text-[11px] font-bold border bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700 transition';
+                }
+            });
+
+            const input = document.getElementById('newHookInput');
+            if (input) input.placeholder = placeholders[tab] || 'Nhập nội dung mới...';
+            renderHooksList();
+        }
+
+        function refreshHookPreview() {
+            const el = document.getElementById('hookPreviewText');
+            if (!el) return;
+            const sample = getRandomHook(false);
+            el.innerText = sample || '(Chưa có câu mồi - chỉ copy link)';
+        }
+
         function openHooksModal() {
             document.getElementById('newHookInput').value = '';
-            renderHooksList();
+            updateHookModeUI();
+            switchHookTab(activeHookTab);
+            refreshHookPreview();
             document.getElementById('hooksModal').classList.remove('hidden');
             setTimeout(() => document.getElementById('newHookInput').focus(), 50);
         }
@@ -320,60 +612,65 @@
         function renderHooksList() {
             const box = document.getElementById('hooksList');
             const countEl = document.getElementById('hookCount');
-            const hooks = Array.isArray(store.hooks) ? store.hooks : [];
-            countEl.innerText = hooks.length;
+            const items = getCurrentHookArray();
+            countEl.innerText = items.length;
 
-            if (hooks.length === 0) {
-                box.innerHTML = `<div class="text-xs text-slate-500 text-center py-4 border border-dashed border-slate-700 rounded-lg">Chưa có câu mồi nào. Khi copy sẽ chỉ lấy link.</div>`;
+            if (items.length === 0) {
+                box.innerHTML = `<div class="text-xs text-slate-500 text-center py-4 border border-dashed border-slate-700 rounded-lg">Danh sách này đang trống.</div>`;
                 return;
             }
 
-            box.innerHTML = hooks.map((h, idx) => `
+            box.innerHTML = items.map((h, idx) => `
                 <div class="flex items-center justify-between gap-2 bg-darkBg/90 border border-slate-800 rounded-lg px-2.5 py-1.5">
                     <span class="text-xs text-slate-200 flex-1 min-w-0 break-words">${escapeHtml(h)}</span>
                     <div class="flex items-center gap-1 shrink-0">
-                        <button type="button" onclick="editHook(${idx})" class="text-[11px] text-amber-300 hover:text-amber-200 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 transition">Sửa</button>
-                        <button type="button" onclick="deleteHook(${idx})" class="text-[11px] text-rose-400 hover:text-rose-300 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 transition">Xóa</button>
+                        <button type="button" onclick="editHookItem(${idx})" class="text-[11px] text-amber-300 hover:text-amber-200 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 transition">Sửa</button>
+                        <button type="button" onclick="deleteHookItem(${idx})" class="text-[11px] text-rose-400 hover:text-rose-300 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 transition">Xóa</button>
                     </div>
                 </div>
             `).join('');
         }
 
-        function addHook(e) {
+        function syncCurrentHookArray() {
+            if (activeHookTab === 'hooks') {
+                syncCloud({ hooks: store.hooks });
+            } else {
+                syncCloud({ [`hookParts/${activeHookTab}`]: store.hookParts[activeHookTab] });
+            }
+            updateHookModeUI();
+            refreshHookPreview();
+        }
+
+        function addHookItem(e) {
             e.preventDefault();
             const input = document.getElementById('newHookInput');
             const text = input.value.trim();
             if (!text) return;
-            if (!Array.isArray(store.hooks)) store.hooks = [];
-            store.hooks.unshift(text);
-            syncCloud({ hooks: store.hooks });
+            const arr = getCurrentHookArray();
+            arr.unshift(text);
+            syncCurrentHookArray();
             input.value = '';
             renderHooksList();
         }
 
-        function editHook(idx) {
-            const oldVal = store.hooks[idx] || '';
-            const nextVal = prompt('Sửa câu mồi:', oldVal);
+        function editHookItem(idx) {
+            const arr = getCurrentHookArray();
+            const oldVal = arr[idx] || '';
+            const nextVal = prompt('Sửa nội dung:', oldVal);
             if (nextVal === null) return;
             const trimmed = nextVal.trim();
             if (!trimmed) return;
-            store.hooks[idx] = trimmed;
-            syncCloud({ hooks: store.hooks });
+            arr[idx] = trimmed;
+            syncCurrentHookArray();
             renderHooksList();
         }
 
-        function deleteHook(idx) {
-            if (!confirm('Xóa câu mồi này?')) return;
-            store.hooks.splice(idx, 1);
-            syncCloud({ hooks: store.hooks });
+        function deleteHookItem(idx) {
+            if (!confirm('Xóa mục này?')) return;
+            const arr = getCurrentHookArray();
+            arr.splice(idx, 1);
+            syncCurrentHookArray();
             renderHooksList();
-        }
-
-        function getRandomHook() {
-            const hooks = (Array.isArray(store.hooks) ? store.hooks : []).map(h => h.trim()).filter(Boolean);
-            if (hooks.length === 0) return '';
-            const randIdx = Math.floor(Math.random() * hooks.length);
-            return hooks[randIdx];
         }
 
         // ===== SẮP XẾP KÉO THẢ =====
@@ -862,7 +1159,7 @@
             const url = inputEl ? inputEl.value.trim() : '';
             if (!url) return;
 
-            const hook = getRandomHook();
+            const hook = getRandomHook(true);
             const textToCopy = hook ? `${hook}\n${url}` : url;
 
             try {
