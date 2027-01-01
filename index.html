@@ -702,7 +702,7 @@
                                 onblur="scrollInputToEnd(this)"
                                 class="link-tail-input flex-1 min-w-0 bg-transparent text-xs font-mono text-slate-200 focus:text-white focus:bg-slate-900 focus:outline-none rounded px-1.5 py-1">
                             <button id="${copyId}" type="button"
-                                onclick="copyInlineInput(this, '${inputId}')"
+                                onclick="copyInlineInput(this, '${inputId}', '${escapeJs(p.id)}')"
                                 class="shrink-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-6 py-1.5 rounded-md text-xs font-bold transition leading-none shadow">
                                 Copy
                             </button>
@@ -741,19 +741,23 @@
 
         window.addEventListener('resize', scrollAllLinkInputsToEnd);
 
-        async function copyInlineInput(btnEl, inputId) {
+        async function copyInlineInput(btnEl, inputId, productId) {
             const inputEl = document.getElementById(inputId);
             const url = inputEl ? inputEl.value.trim() : '';
             if (!url) return;
 
+            const prod = store.products.find(p => String(p.id) === String(productId));
+            const name = prod && prod.name ? prod.name.trim() : '';
+            const textToCopy = name ? `${name}\n${url}` : url;
+
             try {
                 if (navigator.clipboard && navigator.clipboard.writeText) {
-                    await navigator.clipboard.writeText(url);
+                    await navigator.clipboard.writeText(textToCopy);
                 } else {
-                    fallbackCopy(url);
+                    fallbackCopy(textToCopy);
                 }
             } catch (e) {
-                fallbackCopy(url);
+                fallbackCopy(textToCopy);
             }
 
             if (!btnEl) return;
