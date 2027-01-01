@@ -63,6 +63,9 @@
                     <span id="itemCount" class="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-slate-800 text-blue-400 border border-slate-700 shrink-0">0 SP</span>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
+                    <button onclick="openHooksModal()" class="bg-amber-600/20 hover:bg-amber-600/35 text-amber-300 border border-amber-500/50 px-2 py-1 rounded-lg text-[11px] font-semibold transition flex items-center gap-1" title="Quản lý kho câu mồi">
+                        💬 <span class="hidden sm:inline">Câu mồi</span>
+                    </button>
                     <button onclick="exportLinks()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-2 py-1 rounded-lg text-[11px] font-semibold transition" title="Xuất file JSON">
                         📥
                     </button>
@@ -140,6 +143,30 @@
         </div>
     </div>
 
+    <!-- Modal Quản Lý Kho Câu Mồi -->
+    <div id="hooksModal" class="fixed inset-0 bg-black/80 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 z-50" onclick="closeHooksModal()">
+        <div class="bg-slate-900 border-t-2 sm:border-2 border-amber-500/70 rounded-t-2xl sm:rounded-2xl p-3.5 w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl" onclick="event.stopPropagation()">
+            <div class="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-800">
+                <div>
+                    <h2 class="text-sm font-bold text-amber-300">💬 Kho Câu Mồi Khi Copy</h2>
+                    <p class="text-[10px] text-slate-400">Mỗi lần bấm Copy sẽ lấy ngẫu nhiên 1 câu rồi xuống dòng gắn link</p>
+                </div>
+                <button onclick="closeHooksModal()" class="text-slate-400 hover:text-white text-sm px-1.5 py-0.5">✕</button>
+            </div>
+
+            <form onsubmit="addHook(event)" class="flex gap-1.5 mb-2.5">
+                <input id="newHookInput" type="text" required placeholder="VD: Anh chị tham khảo ở đây nha..."
+                    class="flex-1 bg-darkBg border border-slate-700 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none">
+                <button type="submit" class="bg-amber-600 hover:bg-amber-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold transition shrink-0">
+                    Thêm
+                </button>
+            </form>
+
+            <div class="text-[10px] text-slate-400 mb-1.5 font-semibold">Danh sách câu mồi (<span id="hookCount">0</span>):</div>
+            <div id="hooksList" class="flex flex-col gap-1.5 overflow-y-auto flex-1 pr-0.5"></div>
+        </div>
+    </div>
+
     <!-- Modal Thêm / Quản Lý Tab -->
     <div id="tabModal" class="fixed inset-0 bg-black/80 hidden flex items-center justify-center p-4 z-50" onclick="closeTabModal()">
         <div class="bg-slate-900 border-2 border-slate-700 rounded-2xl p-3.5 w-full max-w-xs shadow-2xl" onclick="event.stopPropagation()">
@@ -172,6 +199,15 @@
         const dbRef = db.ref('affiliate_links_data');
 
         const STORAGE_KEY = 'affiliate_links_v3';
+        const DEFAULT_HOOKS = [
+            'Anh chị tham khảo ở đây nha',
+            'Thứ mọi người cần ở đây nè',
+            'Để đây cho ai đang tìm nha',
+            'Nhiều người hỏi nên mình ghim lại đây',
+            'Chỗ mình hay dùng, mọi người xem thử nhé',
+            'Ai đang cần thì ghé xem thử ở đây'
+        ];
+
         let isInitialLoadDone = false;
         let isSavingLocal = false;
         let isDraggingProduct = false;
@@ -200,7 +236,8 @@
         let store = {
             tabs: ['Chó mèo', 'Võ thuật'],
             activeTab: 'Chó mèo',
-            products: []
+            products: [],
+            hooks: [...DEFAULT_HOOKS]
         };
 
         function normalizeStore(parsed) {
@@ -211,7 +248,7 @@
                     tab: p.tab || fallbackTabs[0],
                     links: Array.isArray(p.links) ? p.links.map(l => typeof l === 'string' ? l : (l.url || '')) : ['']
                 }));
-                return { tabs: fallbackTabs, activeTab: fallbackTabs[0], products: prods };
+                return { tabs: fallbackTabs, activeTab: fallbackTabs[0], products: prods, hooks: [...DEFAULT_HOOKS] };
             }
             if (parsed && typeof parsed === 'object') {
                 const tabs = Array.isArray(parsed.tabs) && parsed.tabs.length ? parsed.tabs : fallbackTabs;
@@ -227,9 +264,15 @@
                         : (p.links && typeof p.links === 'object' ? Object.values(p.links).map(l => typeof l === 'string' ? l : (l.url || '')) : [''])
                 }));
                 const activeTab = (parsed.activeTab && tabs.includes(parsed.activeTab)) ? parsed.activeTab : tabs[0];
-                return { tabs, activeTab, products };
+                const rawHooks = Array.isArray(parsed.hooks)
+                    ? parsed.hooks
+                    : (parsed.hooks && typeof parsed.hooks === 'object' ? Object.values(parsed.hooks) : null);
+                const hooks = (rawHooks && rawHooks.length)
+                    ? rawHooks.map(h => String(h || '').trim()).filter(Boolean)
+                    : [...DEFAULT_HOOKS];
+                return { tabs, activeTab, products, hooks };
             }
-            return { tabs: fallbackTabs, activeTab: fallbackTabs[0], products: [] };
+            return { tabs: fallbackTabs, activeTab: fallbackTabs[0], products: [], hooks: [...DEFAULT_HOOKS] };
         }
 
         function saveToStorage() {
@@ -246,7 +289,8 @@
                 : dbRef.set({
                     tabs: store.tabs,
                     activeTab: store.activeTab,
-                    products: store.products
+                    products: store.products,
+                    hooks: store.hooks
                 });
 
             req.then(() => setSyncBadge('online', '🟢 Đã đồng bộ Cloud'))
@@ -261,6 +305,78 @@
             return active && active.classList && active.classList.contains('link-tail-input');
         }
 
+        // ===== QUẢN LÝ KHO CÂU MỒI =====
+        function openHooksModal() {
+            document.getElementById('newHookInput').value = '';
+            renderHooksList();
+            document.getElementById('hooksModal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('newHookInput').focus(), 50);
+        }
+
+        function closeHooksModal() {
+            document.getElementById('hooksModal').classList.add('hidden');
+        }
+
+        function renderHooksList() {
+            const box = document.getElementById('hooksList');
+            const countEl = document.getElementById('hookCount');
+            const hooks = Array.isArray(store.hooks) ? store.hooks : [];
+            countEl.innerText = hooks.length;
+
+            if (hooks.length === 0) {
+                box.innerHTML = `<div class="text-xs text-slate-500 text-center py-4 border border-dashed border-slate-700 rounded-lg">Chưa có câu mồi nào. Khi copy sẽ chỉ lấy link.</div>`;
+                return;
+            }
+
+            box.innerHTML = hooks.map((h, idx) => `
+                <div class="flex items-center justify-between gap-2 bg-darkBg/90 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                    <span class="text-xs text-slate-200 flex-1 min-w-0 break-words">${escapeHtml(h)}</span>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" onclick="editHook(${idx})" class="text-[11px] text-amber-300 hover:text-amber-200 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 transition">Sửa</button>
+                        <button type="button" onclick="deleteHook(${idx})" class="text-[11px] text-rose-400 hover:text-rose-300 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 transition">Xóa</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function addHook(e) {
+            e.preventDefault();
+            const input = document.getElementById('newHookInput');
+            const text = input.value.trim();
+            if (!text) return;
+            if (!Array.isArray(store.hooks)) store.hooks = [];
+            store.hooks.unshift(text);
+            syncCloud({ hooks: store.hooks });
+            input.value = '';
+            renderHooksList();
+        }
+
+        function editHook(idx) {
+            const oldVal = store.hooks[idx] || '';
+            const nextVal = prompt('Sửa câu mồi:', oldVal);
+            if (nextVal === null) return;
+            const trimmed = nextVal.trim();
+            if (!trimmed) return;
+            store.hooks[idx] = trimmed;
+            syncCloud({ hooks: store.hooks });
+            renderHooksList();
+        }
+
+        function deleteHook(idx) {
+            if (!confirm('Xóa câu mồi này?')) return;
+            store.hooks.splice(idx, 1);
+            syncCloud({ hooks: store.hooks });
+            renderHooksList();
+        }
+
+        function getRandomHook() {
+            const hooks = (Array.isArray(store.hooks) ? store.hooks : []).map(h => h.trim()).filter(Boolean);
+            if (hooks.length === 0) return '';
+            const randIdx = Math.floor(Math.random() * hooks.length);
+            return hooks[randIdx];
+        }
+
+        // ===== SẮP XẾP KÉO THẢ =====
         function reorderProductsInTab(draggedId, targetId, placeAfter = false) {
             if (!draggedId || !targetId || String(draggedId) === String(targetId)) return;
 
@@ -702,7 +818,7 @@
                                 onblur="scrollInputToEnd(this)"
                                 class="link-tail-input flex-1 min-w-0 bg-transparent text-xs font-mono text-slate-200 focus:text-white focus:bg-slate-900 focus:outline-none rounded px-1.5 py-1">
                             <button id="${copyId}" type="button"
-                                onclick="copyInlineInput(this, '${inputId}', '${escapeJs(p.id)}')"
+                                onclick="copyInlineInput(this, '${inputId}')"
                                 class="shrink-0 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white px-6 py-1.5 rounded-md text-xs font-bold transition leading-none shadow">
                                 Copy
                             </button>
@@ -741,14 +857,13 @@
 
         window.addEventListener('resize', scrollAllLinkInputsToEnd);
 
-        async function copyInlineInput(btnEl, inputId, productId) {
+        async function copyInlineInput(btnEl, inputId) {
             const inputEl = document.getElementById(inputId);
             const url = inputEl ? inputEl.value.trim() : '';
             if (!url) return;
 
-            const prod = store.products.find(p => String(p.id) === String(productId));
-            const name = prod && prod.name ? prod.name.trim() : '';
-            const textToCopy = name ? `${name}\n${url}` : url;
+            const hook = getRandomHook();
+            const textToCopy = hook ? `${hook}\n${url}` : url;
 
             try {
                 if (navigator.clipboard && navigator.clipboard.writeText) {
